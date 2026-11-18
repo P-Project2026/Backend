@@ -9,8 +9,8 @@ AI Agent API와 서비스 API를 하나의 서버에서 폴더를 나눠 개발�
 ```text
 app/
 ├── main.py           # Hello World
-├── ai/               # 빈 폴더
-└── service/          # 빈 폴더
+├── ai/               # 백엔드 AI 로직
+└── service/          # 백엔드 서비스 로직
 requirements.txt      # 설치할 라이브러리 목록
 ```
 
