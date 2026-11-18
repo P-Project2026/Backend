@@ -1,8 +1,11 @@
 from fastapi import FastAPI
+from service.router import router as service_router
+#from ai.router import router as ai_router
 
-app = FastAPI(title="P-Project Backend", version="0.1.0")
+app = FastAPI()
 
+# backend service router
+app.include_router(service_router, prefix="/service")
 
-@app.get("/")
-def root() -> dict[str, str]:
-    return {"message": "Hello World"}
+# ai service router
+#app.include_router(ai_router, prefix="/ai")
