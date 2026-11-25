@@ -50,3 +50,27 @@ python -m uvicorn app.main:app --reload
 ```
 
 새 라이브러리를 사용하면 `requirements.txt`에도 추가하세요.
+
+## DB 구조 변경 (Alembic)
+
+테이블 생성, 컬럼 추가·삭제, 타입이나 제약조건 변경 등 DB 구조를 변경할 때는 Alembic으로 변경 이력을 관리합니다. 회원가입으로 사용자를 추가하거나 비밀번호를 변경하는 일반 데이터 작업은 SQLAlchemy Session으로 처리합니다.
+
+아래 경로와 명령어는 모두 `Backend` 폴더 기준입니다. 가상환경을 활성화한 상태에서 실행하세요.
+
+1. SQLAlchemy 모델 파일을 수정합니다.
+2. 모델과 현재 DB 구조를 비교해 마이그레이션 파일을 생성합니다. `-m`에는 변경 내용을 적습니다.
+
+   ```powershell
+   python -m alembic revision --autogenerate -m "add phone number"
+   ```
+
+3. `alembic/versions/`에 생성된 파일의 `upgrade()`와 `downgrade()`를 확인합니다. 자동 생성 결과는 검토가 필요하며, 특히 테이블·컬럼 이름 변경은 삭제와 추가로 감지될 수 있습니다. 데이터가 삭제되는 작업이 포함되어 있는지 확인하세요.
+4. 확인한 변경 사항을 DB에 적용합니다.
+
+   ```powershell
+   python -m alembic upgrade head
+   ```
+
+`revision --autogenerate`는 변경 파일만 생성하고, `upgrade head`가 실제 DB에 반영합니다. 모델 변경과 생성된 마이그레이션 파일을 함께 Git에 커밋하세요. 다른 사람이 작성한 마이그레이션을 내려받았을 때는 새 revision을 만들지 않고 `python -m alembic upgrade head`로 적용합니다.
+
+자동 비교를 위해 `alembic/env.py`에서 모델을 import하고 `target_metadata = Base.metadata`를 설정해야 합니다. `alembic.ini`의 `sqlalchemy.url`과 `app/database.py`의 연결 URL은 같은 DB를 가리켜야 합니다. 현재 URL인 `sqlite:///./app.db`는 명령어를 실행한 폴더 기준이므로, 서버와 Alembic을 모두 `Backend`에서 실행해야 같은 `app.db`를 사용합니다.

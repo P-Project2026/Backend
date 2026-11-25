@@ -1,6 +1,6 @@
 from fastapi import FastAPI
-from service.router import router as service_router
-#from ai.router import router as ai_router
+from app.service.router import router as service_router
+#from app.ai.router import router as ai_router
 
 app = FastAPI()
 
