@@ -6,7 +6,10 @@ from sqlalchemy import pool
 from alembic import context
 
 from app.database import Base
-from app.service.models.users import User
+
+from app.service.models.users import User # 사용자 모델
+from app.service.models.ingredient import UserIngredient # 냉장고 모델
+from app.service.models.tokens import AuthToken # 토큰 모델
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
