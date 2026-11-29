@@ -10,6 +10,9 @@ from app.database import Base
 from app.service.models.users import User # 사용자 모델
 from app.service.models.ingredient import UserIngredient # 냉장고 모델
 from app.service.models.tokens import AuthToken # 토큰 모델
+from app.service.models.ingredients import Ingredient # 표준 식재료 모델
+from app.service.models.recipes import Recipe # 레시피 모델
+from app.service.models.recipe_ingredients import RecipeIngredient # 레시피 별 필요 식재료 모델
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

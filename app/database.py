@@ -1,10 +1,17 @@
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 engine = create_engine(
     "sqlite:///./app.db",
     connect_args={"check_same_thread": False},
 )
+
+# SQLite 외래 키 제약 조건 활성화
+@event.listens_for(engine, "connect")
+def enable_foreign_keys(dbapi_connection, connection_record):
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.close()
 
 # db 세션
 SessionLocal = sessionmaker(
