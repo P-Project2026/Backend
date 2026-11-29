@@ -7,15 +7,21 @@ class UserIngredient(Base):
 
     id = Column(Integer, primary_key=True)
     user_id = Column(
+        # 식재료 보유자 id
         Integer,
         ForeignKey("users.id"),
         nullable=False,
         index=True,
     )
-    name = Column(String(100), nullable=False)
-    quantity = Column(Numeric(10, 2), nullable=False)
-    unit = Column(String(20), nullable=False)
-    expires_on = Column(Date, nullable=False)
+    ingredient_id = Column(
+        # 식재료 id
+        Integer,
+        ForeignKey("ingredients.ingredient_id"),
+        nullable=False,
+        index=True,
+    )
+    quantity = Column(Numeric(10, 2), nullable=False) # 개수
+    expires_on = Column(Date, nullable=False) # 유통기한
     created_at = Column(
         DateTime(timezone=True),
         server_default=func.now(),
