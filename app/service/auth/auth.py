@@ -1,10 +1,21 @@
+"""
+계정 관련 통합 API
+
+- 회원가입 
+- 로그인
+
+"""
+
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
+from datetime import datetime
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.service.models.users import User
+from app.service.auth.token import create_token
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -22,10 +33,16 @@ class LoginRequest(BaseModel):
 # 회원가입 성공 시 반환할 데이터 정의(비밀번호 포함x)
 class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-    
     id: int
     email: str
     username: str
+
+# 로그인 성공 시 반환할 데이터 정의(로그인 토큰 포함됨)
+class LoginResponse(BaseModel):
+    access_token: str
+    token_type: str
+    expires_at: datetime
+    user: UserResponse
 
 # 회원가입, get_db가 제공한 세션을 db매개변수로 받음
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED,)
@@ -61,8 +78,8 @@ def register(data: RegisterRequest, db: Session = Depends(get_db)):
     return user
 
 # 로그인 api
-@router.post("/login", response_model=UserResponse)
-def login(data: LoginRequest, db: Session = Depends(get_db)):
+@router.post("/login", response_model=LoginResponse)
+def login(data: LoginRequest, db: Session = Depends(get_db),):
     email = data.email.strip().lower()
     
     user = db.query(User).filter(User.email == email).first()
@@ -70,4 +87,12 @@ def login(data: LoginRequest, db: Session = Depends(get_db)):
     if user is None or user.password_hash != data.password:
         raise HTTPException(status_code=401, detail="이메일 또는 비밀번호가 올바르지 않습니다.",)
 
-    return user
+    # 로그인 성공 시
+    token, expires_at = create_token(db, user.id)
+    
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "expires_at": expires_at,
+        "user": user,
+    }

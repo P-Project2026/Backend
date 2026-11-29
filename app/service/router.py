@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.service import auth
+from app.service.auth import auth
 
 router = APIRouter()
 
