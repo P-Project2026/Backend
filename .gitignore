@@ -27,3 +27,7 @@ app.db-*
 .DS_Store
 Thumbs.db
 *.log
+
+# 로컬 테스트 파일
+test_concurrent.py
+test_db_lock.py
