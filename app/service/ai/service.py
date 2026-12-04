@@ -18,6 +18,7 @@ from app.service.recipe.service import (
     get_owned_quantities,
     compare_ingredients
 )
+from app.service.recipe.service import get_owned_input_quantities
 
 
 def get_user_fridge(db: Session, user_id: int) -> list[AIFridgeItem]:
@@ -63,9 +64,13 @@ def build_recommendation_response(
     ai_response: AIResponse
 ) -> RecommendationResponse:
 
-    # 사용자의 전체 식재료 보유량 조회
+        # 사용자의 식재료 보유량 조회 (표준 단위)
     owned_quantities = get_owned_quantities(db, user_id)
 
+    # 사용자가 등록한 원본 수량 및 단위 조회
+    owned_inputs = get_owned_input_quantities(db, user_id)
+
+    # 최종 추천 레시피를 저장할 리스트
     recommendations = []
 
     # AI 추천 순서대로 레시피 조회
@@ -87,7 +92,8 @@ def build_recommendation_response(
         # 필요량과 보유량 비교
         ingredients = compare_ingredients(
             recipe_rows,
-            owned_quantities
+            owned_quantities,
+            owned_inputs
         )
 
         # 실제 부족 재료 확인

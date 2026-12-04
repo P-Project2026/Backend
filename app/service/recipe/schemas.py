@@ -1,9 +1,8 @@
 from decimal import Decimal
 from typing import Literal
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-
-# 레시피에 필요한 개별 식재료 정보
+# 레시피에 필요한 개별 식재료 정보, 사용자 보유량 비교 결과를 반환
 class RecipeIngredientResponse(BaseModel):
     ingredient_id: int
     name: str
@@ -12,11 +11,15 @@ class RecipeIngredientResponse(BaseModel):
     is_seasoning: bool
     display_quantity: str
 
-    # 사용자 보유 식재료 비교 정보
+    # 사용자 보유 식재료 비교 정보 (표준 단위)
     owned_quantity: Decimal
     missing_quantity: Decimal
     status: Literal["owned", "missing", "adjustable"]
 
+    # 프론트엔드 팝업에 표시할 수량 및 단위
+    display_unit: str
+    display_owned_quantity: Decimal
+    display_required_quantity: Decimal
 
 # 개별 조리 단계 정보
 class RecipeStepResponse(BaseModel):
@@ -57,3 +60,41 @@ class RecipeDetailResponse(BaseModel):
 class RandomRecipeResponse(BaseModel):
     recipe_id: int
     canonical_dish: str
+
+
+# 실제 사용한 식재료 정보
+class UsedIngredientRequest(BaseModel):
+    ingredient_id: int = Field(gt=0)
+
+    used_quantity: Decimal = Field(
+        ge=0,
+        max_digits=10,
+        decimal_places=2
+    )
+
+    unit: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=20
+    )
+
+
+# 요리 완료 요청
+class RecipeCompleteRequest(BaseModel):
+    ingredients: list[UsedIngredientRequest]
+
+
+# 개별 식재료 차감 결과
+class DeductedIngredientResponse(BaseModel):
+    ingredient_id: int
+    name: str
+    used_quantity: Decimal
+    remaining_quantity: Decimal
+    unit: str
+
+
+# 요리 완료 응답
+class RecipeCompleteResponse(BaseModel):
+    recipe_id: int
+    message: str
+    deducted_ingredients: list[DeductedIngredientResponse]
