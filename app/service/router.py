@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.service.auth import auth
 from app.service.ingredient import ingredient
+from app.service.recipe import recipe
 
 router = APIRouter()
 
@@ -10,3 +11,6 @@ router.include_router(auth.router)
 
 # 식재료 관련
 router.include_router(ingredient.router)
+
+# 레시피 관련
+router.include_router(recipe.router)
