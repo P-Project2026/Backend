@@ -13,11 +13,16 @@ from datetime import datetime
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
+
 from app.database import get_db
 from app.service.models.users import User
 from app.service.auth.token import create_token
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+password_hasher = PasswordHasher()
 
 # 회원가입 api 요청 시 받을 데이터 길이 제한 정의
 class RegisterRequest(BaseModel):
@@ -43,6 +48,17 @@ class LoginResponse(BaseModel):
     token_type: str
     expires_at: datetime
     user: UserResponse
+    
+#평문 비밀번호 해싱 함수
+def hash_password(password: str) -> str:
+    return password_hasher.hash(password)
+
+#평문 / 해싱문자열 일치 확인
+def verify_password(password: str, stored_hash: str) -> bool:
+    try:
+        return password_hasher.verify(stored_hash, password)
+    except VerifyMismatchError:
+        return False
 
 # 회원가입, get_db가 제공한 세션을 db매개변수로 받음
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED,)
@@ -56,11 +72,11 @@ def register(data: RegisterRequest, db: Session = Depends(get_db)):
     if existing_user:
         raise HTTPException(status_code=409, detail="이미 사용 중인 이메일입니다.",)
     
-    # 사용자 객체 생성, hash 아직 적용 안함(plain text)
+    # Argon2id 기반 해시를 생성해 저장합니다.
     user = User(
         email=email,
         username=data.username,
-        password_hash=data.password,
+        password_hash=hash_password(data.password),
     )
     
     db.add(user)
@@ -84,7 +100,7 @@ def login(data: LoginRequest, db: Session = Depends(get_db),):
     
     user = db.query(User).filter(User.email == email).first()
     
-    if user is None or user.password_hash != data.password:
+    if user is None or not verify_password(data.password, user.password_hash):
         raise HTTPException(status_code=401, detail="이메일 또는 비밀번호가 올바르지 않습니다.",)
 
     # 로그인 성공 시
