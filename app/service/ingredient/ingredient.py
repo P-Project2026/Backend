@@ -11,7 +11,7 @@
 from datetime import date
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -23,6 +23,11 @@ from app.service.models.ingredients import Ingredient
 from app.service.models.users import User
 
 from app.service.ingredient.conversion import convert_quantity
+from app.service.ingredient.ocr.errors import OCRError
+from app.service.ingredient.ocr.ingredient_match import load_catalog
+from app.service.ingredient.ocr.preprocessing import MAX_IMAGE_BYTES
+from app.service.ingredient.ocr.schemas import ReceiptOCRResponse
+from app.service.ingredient.ocr.service import recognize_receipt
 
 router = APIRouter(prefix="/ingredient", tags=["ingredient"])
 bearer = HTTPBearer(auto_error=False)
@@ -84,6 +89,30 @@ def get_current_user(
         )
         
     return user
+
+# 영수증 OCR: FormData의 image 파일을 받아 DB에 매칭된 식재료 정보만 반환합니다.
+# 식재료 저장은 사용자가 수량/단위/유통기한을 확인한 뒤 기존 추가 API로 합니다.
+@router.post("/ocr", response_model=ReceiptOCRResponse, status_code=200)
+async def recognize_ingredient_receipt(
+    image: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    # 파일 경로를 만들어 보관하지 않습니다. UploadFile 내부 임시 자원은 즉시 닫습니다.
+    try:
+        image_bytes = await image.read(MAX_IMAGE_BYTES + 1)
+    finally:
+        await image.close()
+    if len(image_bytes) > MAX_IMAGE_BYTES:
+        raise HTTPException(413, "이미지는 최대 10MB까지 가능합니다.")
+    if not image_bytes:
+        raise HTTPException(400, "이미지가 전달되지 않았습니다.")
+    catalog = load_catalog(db)
+    try:
+        return await recognize_receipt(image_bytes, catalog)
+    except OCRError as error:
+        raise HTTPException(error.status_code, error.detail) from error
+
 
 # 식재료 추가
 @router.post("", response_model=IngredientDetailResponse, status_code=201)
