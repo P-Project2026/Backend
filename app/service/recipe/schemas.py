@@ -1,6 +1,7 @@
 from decimal import Decimal
 from typing import Literal
 from pydantic import BaseModel, Field
+from uuid import UUID
 
 # 레시피에 필요한 개별 식재료 정보, 사용자 보유량 비교 결과를 반환
 class RecipeIngredientResponse(BaseModel):
@@ -20,24 +21,6 @@ class RecipeIngredientResponse(BaseModel):
     display_unit: str
     display_owned_quantity: Decimal
     display_required_quantity: Decimal
-
-# 개별 조리 단계 정보
-class RecipeStepResponse(BaseModel):
-    step: int
-    desc: str
-
-
-# 레시피 상세 조회 응답
-class RecipeDetailResponse(BaseModel):
-    recipe_id: int
-    canonical_dish: str
-    thumbnail_url: str
-    servings_num: int
-    cooking_time_min: int
-    difficulty: str
-    ingredients: list[RecipeIngredientResponse]
-    steps: list[RecipeStepResponse]
-
 
 # 개별 조리 단계 정보
 class RecipeStepResponse(BaseModel):
@@ -81,6 +64,8 @@ class UsedIngredientRequest(BaseModel):
 
 # 요리 완료 요청
 class RecipeCompleteRequest(BaseModel):
+    # 중복 요청 방지를 위한 고유 요청 ID
+    request_id: UUID
     ingredients: list[UsedIngredientRequest]
 
 
@@ -92,9 +77,25 @@ class DeductedIngredientResponse(BaseModel):
     remaining_quantity: Decimal
     unit: str
 
+# 요리 완료 시 예상 절약액 정보
+class CookingSavingsResponse(BaseModel):
+    canonical_dish: str
+
+    # 식재료 원가 기준 사용 비율
+    usage_ratio: Decimal | None
+
+    # 예상 시중 가격
+    market_price_krw: int | None
+
+    # 예상 직접 조리 비용
+    home_cost_krw: int | None
+
+    # 예상 절약액
+    saved_krw: int | None
 
 # 요리 완료 응답
 class RecipeCompleteResponse(BaseModel):
     recipe_id: int
     message: str
     deducted_ingredients: list[DeductedIngredientResponse]
+    savings: CookingSavingsResponse | None = None

@@ -17,6 +17,12 @@ from app.service.recipe.schemas import (
     RecipeCompleteResponse
 )
 from app.service.ingredient.conversion import convert_quantity
+from app.service.models.cooking_history import CookingHistory
+from app.service.recipe.savings import calculate_savings
+from app.service.recipe.idempotency import (
+    generate_request_hash,
+    get_existing_response
+)
 
 # 레시피 기본 정보 조회
 def get_recipe(db: Session, recipe_id: int):
@@ -481,6 +487,44 @@ def deduct_ingredient(
         unit=ingredient.unit
     )
 
+# 요리 완료 기록, 절약액 및 중복 요청 관리 정보를 저장하는 함수
+def save_cooking_history(
+    db: Session,
+    user_id: int,
+    recipe_id: int,
+    request_id: str,
+    request_hash: str,
+    response: RecipeCompleteResponse
+) -> CookingHistory:
+
+    # 응답 데이터에서 절약액 정보 추출
+    savings = response.savings
+
+    # 요리 완료 기록 객체 생성
+    history = CookingHistory(
+        user_id=user_id,
+        recipe_id=recipe_id,
+
+        # 요리 완료 당시의 절약액 정보
+        usage_ratio=savings.usage_ratio,
+        market_price_krw=savings.market_price_krw,
+        home_cost_krw=savings.home_cost_krw,
+        saved_krw=savings.saved_krw,
+
+        # 중복 요청 방지 정보
+        request_id=request_id,
+        request_hash=request_hash,
+
+        # 최초 성공 응답을 JSON으로 변환하여 저장
+        response_data=response.model_dump(mode="json")
+    )
+
+    # 현재 트랜잭션에 요리 완료 기록 추가
+    db.add(history)
+
+    return history
+
+# 중복 요청 검증, 식재료 차감, 절약액 계산 및 요리 기록 저장
 def complete_recipe(
     db: Session,
     user_id: int,
@@ -489,7 +533,30 @@ def complete_recipe(
 ) -> RecipeCompleteResponse:
 
     try:
-        # 1. 요청 식재료 검증
+        # 1. UUID 타입의 요청 ID를 문자열로 변환
+        request_id = str(data.request_id)
+
+        # 2. 요청 내용에 대한 SHA-256 해시값 생성
+        request_hash = generate_request_hash(
+            recipe_id=recipe_id,
+            data=data
+        )
+
+        # 3. 이미 성공적으로 처리된 요청인지 확인
+        existing_response = get_existing_response(
+            db=db,
+            user_id=user_id,
+            request_id=request_id,
+            request_hash=request_hash
+        )
+
+        # 동일한 요청이 이미 처리되었다면
+        # 추가 차감 없이 기존 성공 응답 반환
+        if existing_response is not None:
+            db.rollback()
+            return existing_response
+
+        # 4. 요청 식재료 검증 및 표준 단위 변환
         validated_items = validate_used_ingredients(
             db,
             recipe_id,
@@ -498,10 +565,9 @@ def complete_recipe(
 
         deducted_ingredients = []
 
-        # 2. 식재료별 수량 차감
+        # 5. 식재료별 수량 차감
         for converted_quantity, ingredient in validated_items:
 
-            # 표준 단위로 변환된 사용량을 기존 차감 함수에 전달
             result = deduct_ingredient(
                 db=db,
                 user_id=user_id,
@@ -509,22 +575,44 @@ def complete_recipe(
                 used_quantity=converted_quantity
             )
 
-            # 식재료별 차감 결과 저장
+            # 실제 차감 결과 저장
             deducted_ingredients.append(result)
 
-        # 3. 응답 데이터 생성
-        response = RecipeCompleteResponse(
-            recipe_id=recipe_id,
-            message="식재료 차감이 완료되었습니다.",
+        # 6. 절약액 계산에 필요한 레시피 정보 조회
+        recipe = get_recipe(db, recipe_id)
+        recipe_rows = get_recipe_ingredients(db, recipe_id)
+
+        # 7. 실제 차감 결과를 기반으로 예상 절약액 계산
+        savings = calculate_savings(
+            recipe=recipe,
+            recipe_rows=recipe_rows,
             deducted_ingredients=deducted_ingredients
         )
 
-        # 4. 모든 차감 성공 시 최종 저장
+        # 8. 식재료 차감 결과 및 절약액 응답 생성
+        response = RecipeCompleteResponse(
+            recipe_id=recipe_id,
+            message="식재료 차감이 완료되었습니다.",
+            deducted_ingredients=deducted_ingredients,
+            savings=savings
+        )
+
+        # 9. 요리 완료 기록과 최초 성공 응답 저장
+        save_cooking_history(
+            db=db,
+            user_id=user_id,
+            recipe_id=recipe_id,
+            request_id=request_id,
+            request_hash=request_hash,
+            response=response
+        )
+
+        # 10. 식재료 차감과 요리 기록을 한 번에 저장
         db.commit()
 
         return response
 
     except Exception:
-        # 5. 오류 발생 시 전체 차감 취소
+        # 오류 발생 시 모든 변경 사항 취소
         db.rollback()
         raise
