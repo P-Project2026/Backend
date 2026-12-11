@@ -15,6 +15,7 @@ from app.service.models.tokens import AuthToken # 토큰 모델
 from app.service.models.ingredients import Ingredient # 표준 식재료 모델
 from app.service.models.recipes import Recipe # 레시피 모델
 from app.service.models.recipe_ingredients import RecipeIngredient # 레시피 별 필요 식재료 모델
+from app.service.models.cooking_history import CookingHistory # 요리 완료 및 절약 기록 모델
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
