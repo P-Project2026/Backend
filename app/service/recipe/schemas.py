@@ -99,3 +99,79 @@ class RecipeCompleteResponse(BaseModel):
     message: str
     deducted_ingredients: list[DeductedIngredientResponse]
     savings: CookingSavingsResponse | None = None
+
+# URL 레시피 분석 요청
+class RecipeImportLinkRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+
+
+# 분석된 개별 식재료 정보
+class ImportedIngredientResponse(BaseModel):
+    name: str
+    amount: str
+
+
+# 분석된 개별 조리 단계
+class ImportedStepResponse(BaseModel):
+    desc: str
+
+
+# 프론트엔드에 전달할 레시피 분석 결과
+class RecipeImportResponse(BaseModel):
+    canonical_dish: str
+    cooking_time_min: int | None = None
+    servings_num: int | None = None
+    difficulty: str = ""
+    ingredients: list[ImportedIngredientResponse]
+    steps: list[ImportedStepResponse]
+
+# 사용자가 등록할 개별 식재료 정보
+class SubmittedIngredientRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    amount: str = Field(max_length=100)
+
+
+# 사용자가 등록할 개별 조리 단계
+class SubmittedStepRequest(BaseModel):
+    step: int = Field(ge=1)
+    desc: str = Field(min_length=1, max_length=2000)
+
+
+# 사용자 레시피 등록 요청
+class SubmittedRecipeRequest(BaseModel):
+
+    canonical_dish: str = Field(
+        min_length=1,
+        max_length=100
+    )
+
+    cooking_time_min: int | None = Field(
+        default=None,
+        ge=0
+    )
+
+    servings_num: int | None = Field(
+        default=None,
+        gt=0
+    )
+
+    difficulty: str | None = Field(
+        default=None,
+        max_length=20
+    )
+
+    # 식재료와 조리 순서는 최소 1개 이상 필요
+    ingredients: list[SubmittedIngredientRequest] = Field(
+        min_length=1,
+        max_length=100
+    )
+
+    steps: list[SubmittedStepRequest] = Field(
+        min_length=1,
+        max_length=100
+    )
+
+
+# 레시피 등록 성공 응답
+class SubmittedRecipeResponse(BaseModel):
+    recipe_id: int
