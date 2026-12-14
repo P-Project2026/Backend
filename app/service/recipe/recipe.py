@@ -1,28 +1,149 @@
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
-from sqlalchemy.exc import OperationalError
+# Python 표준 라이브러리
 import sqlite3
 
+# 외부 라이브러리
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from sqlalchemy.orm import Session
+from sqlalchemy.exc import OperationalError
+
+# DB 세션 및 사용자 인증
 from app.database import get_db, SessionLocal
 from app.service.models.users import User
 from app.service.ingredient.ingredient import get_current_user
-from app.service.recipe.schemas import RecipeDetailResponse
+
+# 레시피 요청 및 응답 스키마
+from app.service.recipe.schemas import (
+    RecipeDetailResponse,
+    RandomRecipeResponse,
+    RecipeCompleteRequest,
+    RecipeCompleteResponse,
+    RecipeImportLinkRequest,
+    RecipeImportResponse,
+    SubmittedRecipeRequest,
+    SubmittedRecipeResponse
+)
+
+# 레시피 조회, 추천 및 식재료 차감 기능
 from app.service.recipe.service import (
     get_recipe,
     get_recipe_ingredients,
     get_owned_quantities,
-    compare_ingredients
+    get_owned_input_quantities,
+    compare_ingredients,
+    get_random_recipe,
+    complete_recipe
 )
-from app.service.recipe.schemas import RandomRecipeResponse
-from app.service.recipe.service import get_random_recipe
-from app.service.recipe.schemas import (
-    RecipeCompleteRequest,
-    RecipeCompleteResponse
+
+# AI 서버 레시피 분석 요청
+from app.service.ai.client import (
+    request_recipe_from_url,
+    request_recipe_from_image
 )
-from app.service.recipe.service import complete_recipe
-from app.service.recipe.service import get_owned_input_quantities
+
+# 레시피 분석 결과 변환 및 사용자 등록 레시피 저장
+from app.service.recipe.recipe_import import (
+    convert_imported_recipe,
+    save_submitted_recipe
+)
 
 router = APIRouter(prefix="/recipes", tags=["recipes"])
+
+# 사용자가 직접 등록한 레시피를 저장하는 API
+@router.post(
+    "",
+    response_model=SubmittedRecipeResponse,
+    status_code=201
+)
+def submit_recipe(
+    data: SubmittedRecipeRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+
+    # 로그인한 사용자의 레시피를 DB에 저장
+    return save_submitted_recipe(
+        db=db,
+        user_id=current_user.id,
+        data=data
+    )
+
+# URL에서 레시피 정보를 추출하는 API
+@router.post(
+    "/import/link",
+    response_model=RecipeImportResponse,
+    status_code=200
+)
+def import_recipe_from_link(
+    data: RecipeImportLinkRequest,
+    current_user: User = Depends(get_current_user)
+):
+
+    # 입력된 URL의 앞뒤 공백 제거
+    url = data.url.strip()
+
+    # HTTP 또는 HTTPS 주소인지 기본 확인
+    if not url.startswith(("http://", "https://")):
+        raise HTTPException(
+            status_code=422,
+            detail="올바른 레시피 URL을 입력해 주세요."
+        )
+
+    # AI 서버에 URL 분석 요청
+    ai_response = request_recipe_from_url(url)
+
+    # AI 응답을 프론트엔드 형식으로 변환하여 반환
+    return convert_imported_recipe(ai_response)
+# 이미지에서 레시피 정보를 추출하는 API
+@router.post(
+    "/import/photo",
+    response_model=RecipeImportResponse,
+    status_code=200
+)
+def import_recipe_from_photo(
+    image: UploadFile = File(...),
+    current_user: User = Depends(get_current_user)
+):
+
+    # 프론트엔드와 동일하게 최대 10MB로 제한
+    max_size = 10 * 1024 * 1024
+
+    try:
+        # 이미지 파일인지 기본 확인
+        if not image.content_type or not image.content_type.startswith("image/"):
+            raise HTTPException(
+                status_code=422,
+                detail="이미지 파일만 업로드할 수 있습니다."
+            )
+
+        # 최대 허용 용량보다 1바이트 더 읽어서 초과 여부 확인
+        content = image.file.read(max_size + 1)
+
+        if len(content) > max_size:
+            raise HTTPException(
+                status_code=413,
+                detail="10MB 이하의 이미지만 업로드할 수 있습니다."
+            )
+
+        # 빈 파일 업로드 방지
+        if not content:
+            raise HTTPException(
+                status_code=422,
+                detail="이미지 파일이 비어 있습니다."
+            )
+
+        # AI 서버에 이미지 분석 요청
+        ai_response = request_recipe_from_image(
+            filename=image.filename or "recipe.jpg",
+            content=content,
+            content_type=image.content_type
+        )
+
+        # AI 응답을 프론트엔드 형식으로 변환하여 반환
+        return convert_imported_recipe(ai_response)
+
+    finally:
+        # 요청 처리 후 업로드 파일 닫기
+        image.file.close()
 
 # 랜덤 레시피 추천 API
 @router.get(
